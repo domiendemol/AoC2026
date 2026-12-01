@@ -34,7 +34,7 @@ namespace AoC2026
         static (string, string) RunDay(int day, bool test)
         {
             // REFLECTIOOON
-            Type type = Type.GetType($"AoC2025.Day{day}")!;
+            Type type = Type.GetType($"AoC2026.Day{day}")!;
             MethodInfo? method = type.GetMethod("Run");
             object? obj = Activator.CreateInstance(type);
             string testSuffix = test ? "_test" : "";
