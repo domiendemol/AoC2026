@@ -7,7 +7,7 @@ namespace AoC2026
     static class Program
     {
         private const string BENCHMARK = "BENCHMARK";
-        private const int DAY = 1;
+        private const int DAY = 3;
         
         public static void Main(string[] args)
         {
