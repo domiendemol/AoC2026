@@ -47,6 +47,11 @@ namespace AoC2026
         
         static void Benchmark()
         {
+            var font = FigletFont.Load("bright.flf");
+            var figlet = new FigletText(font, "Advent Of Code")
+                .Color(new Color(0, 153, 0));
+            AnsiConsole.Write(figlet);
+            
             Console.WriteLine("Running full benchmark: ");
             
             var table = new Table();
