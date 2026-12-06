@@ -7,7 +7,7 @@ namespace AoC2026
     static class Program
     {
         private const string BENCHMARK = "BENCHMARK";
-        private const int DAY = 5;
+        private const int DAY = 6;
         
         public static void Main(string[] args)
         {
@@ -27,7 +27,7 @@ namespace AoC2026
 
             stopwatch.Stop();
             TimeSpan stopwatchElapsed = stopwatch.Elapsed;
-            float avg = Convert.ToInt32(stopwatchElapsed.TotalMilliseconds) / DAY;
+            float avg = Convert.ToInt32(stopwatchElapsed.TotalMilliseconds) / (arg == BENCHMARK ? DAY : 1);
             AnsiConsole.MarkupLine($"Completed in: [bold]{Convert.ToInt32(stopwatchElapsed.TotalMilliseconds)}[/] ms, avg [bold]{avg}[/] ms per day");
         }
 
