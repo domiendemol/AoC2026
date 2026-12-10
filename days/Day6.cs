@@ -42,9 +42,7 @@ public class Day6
                 // take neighbours from grid, extract light id from it
                 int light = _lights.Where(e => e.Key == grid[i, j + 1] || e.Key == grid[i + 1, j] || e.Key == grid[i - 1, j] || e.Key == grid[i, j - 1])
                     .SelectMany(e => e.Value).ToList()
-                    .Where(v => !_corners.Contains(v))
-                    .Where(v => !_edges.Contains(v))
-                    .Where(v => !visited.Contains(v))                    
+                    .Where(v => !_corners.Contains(v) && !_edges.Contains(v) && !visited.Contains(v))
                     .GroupBy(q => q)
                     .OrderByDescending(gp => gp.Count())
                     .First().Key;
@@ -90,11 +88,10 @@ public class Day6
     {
         List<int> corners = _lights.Where(kvp => kvp.Value.Count == 2).Select(kvp => kvp.Key).Distinct().ToList();
         List<int> edges = _lights.Where(kvp => kvp.Value.Count == 3).Select(kvp => kvp.Key).Distinct().ToList();
-        int gridSize = (int)Math.Sqrt(_lights.Count);
+        int gridSize = (int) Math.Sqrt(_lights.Count);
         
-        grid[0, 0] = _corners[0]; // start with first corner, doesn't matter
+        grid[0, 0] = _corners[0]; // start with first corner we have, doesn't matter
         
-        // construct first edge
         ConstructEdge(grid, (0, 0), (0, 1), edges, corners.Where(el => el != grid[0,0]).ToList());
         ConstructEdge(grid, (0, gridSize-1), (1, 0), edges, corners);
         ConstructEdge(grid, (gridSize-1, gridSize-1), (0, -1), edges, corners);
