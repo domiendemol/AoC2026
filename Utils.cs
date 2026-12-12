@@ -207,6 +207,21 @@ public static class Utils
         return neighbours;
     }
     
+    public static List<T> GetNeighbourValues<T>(T[,] inputGrid, Vector2Int pos)
+    {
+        List<T> neighbours = new List<T>();
+        for (int i = -1; i <= 1; i++) { 
+            for (int j = -1; j <= 1; j++)
+            {
+                if ((i == 0 && j == 0)) continue; // (i != 0 && j != 0)
+                T value = inputGrid.TryGetValue<T>(pos.x + i, pos.y + j, default);
+                if (value == null || value.Equals(default)) continue;
+                neighbours.Add(value);
+            }
+        }
+        return neighbours;
+    }
+    
     // TODO option to check diagonally or not
     public static List<int[]> GetNeighbours<T>(T[,] inputGrid, int[] pos)
     {
@@ -218,6 +233,22 @@ public static class Utils
                 T? value = inputGrid.TryGetValue<T>(pos[0] + i, pos[1] + j, default(T));
                 if (value == null || value.Equals(default(T))) continue;
                 neighbours.Add([pos[0] + i, pos[1] + j]);
+            }
+        }
+        return neighbours;
+    }
+    
+    public static List<Vector2Int> GetNeighbours<T>(T[,] inputGrid, Vector2Int pos, bool allowDiagonals = false)
+    {
+        List<Vector2Int> neighbours = [];
+        for (int i = -1; i <= 1; i++) { 
+            for (int j = -1; j <= 1; j++)
+            {
+                if ((i == 0 && j == 0)) continue; // (i != 0 && j != 0)
+                if (!allowDiagonals && Math.Abs(i * j) == 1) continue; 
+                T? value = inputGrid.TryGetValue<T>(pos.x + i, pos.y + j, default(T));
+                if (value == null || value.Equals(default(T))) continue;
+                neighbours.Add(new Vector2Int(pos.x + i, pos.y + j));
             }
         }
         return neighbours;

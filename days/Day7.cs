@@ -4,19 +4,19 @@ namespace AoC2026;
 
 public class Day7
 {
-	private Dictionary<string, string> _duplicates = new Dictionary<string, string>();	
-	
+	private Dictionary<string, string> _duplicates = new Dictionary<string, string>();
+
 	public (string, string) Run(List<string> input)
 	{
 		// pre-process
 		Preprocess(input);
-		
+
 		// parse locations
 		List<Location> locations = new List<Location>();
 		foreach (string line in input)
 		{
 			string[] parts = line.Split(" is ");
-			
+
 			Match match = Regex.Match(parts[1], "at ([0-9]+),([0-9]+)");
 			if (match.Success) // at
 			{
@@ -31,7 +31,7 @@ public class Day7
 			}
 			match = Regex.Match(parts[1], "between ([A-Z]+) and ([A-Z]+)");
 			if (match.Success) // between
-			{	
+			{
 				locations.Add(new Location(Deduplicate(parts[0]), Deduplicate(match.Groups[1].Value), Deduplicate(match.Groups[2].Value)));
 			}
 		}
@@ -40,76 +40,98 @@ public class Day7
 		locationIds.AddRange(locations.Select(l => l.id));
 		locations.ForEach(l => locationIds.AddRange(l.dependencies));
 		locationIds = locationIds.Distinct().ToList();
-		Dictionary<string, int> mapping = locationIds.Select((l, indx) => new { l, indx }).
-			ToDictionary(t => t.l, t => t.indx);
+
 		Console.WriteLine($"Unique locations: {locationIds.Count}");
 		Console.WriteLine($"Input equations: {input.Count}");
 
-		// part 1
+		// PART 1
 		Location shovel = locations.First(l => l.id == "SHOVEL");
-		Solve(locations, new List<Location>(){shovel});
-		
-		
-		// part 2
-		
+		Solve(locations, new List<Location>()
+		{
+			shovel
+		});
+
+
+		// PART 2
+
 		// HashSet<Location> xUnsolvables = Solve(locations, locations.Where(l => l.id == "X").ToList());
 		Location x = locations.First(l => l.id == "X");
 
+
+		/*
 		foreach (Location loc in locations.ToList()) // add locations without definition
 		{
 			if (loc.dependencies.Count >= 1 && locations.Find(l => l.id == loc.dependencies[0]) == null)
 				locations.Add(new Location(loc.dependencies[0]));
 			if (loc.dependencies.Count >= 2 && locations.Find(l => l.id == loc.dependencies[1]) == null)
 				locations.Add(new Location(loc.dependencies[1]));
-		}
-		
-		
-		// new approach:
-		// must be done as system of equations: gauss again
-		// since vectors: 2 equations per vector equation
-		// Ax = a, Ay = b
-		// Ax = Bx + Ox
-		// (BX = Ax - Ox)
-		// Ax = (Bx + Cx)/2
-		// (Bx = 2Ax - Cx)
-		// (Cx = 2Ax - Bx)
+		}*/
 
-		// write simple version of solver to figure out all locations to use
-		// we want to exclude all the non-interesting locations (we need them all??)
-		// then gauss solve
 
-		List<string> xLocVars = FindLocationVars(locations, x);
-		Console.WriteLine($"Unique locations for X: {xLocVars.Count}");
-		Console.WriteLine(string.Join(", ", locationIds.Where(l => !xLocVars.Contains(l)).OrderBy(l => l)));
-		
+
+
+		List<Location> xLocVars = new List<Location>();
+		HashSet<string> xLocIds = new HashSet<string>();
+		HashSet<string> knownLocIds = new HashSet<string>(); // locations.Where(l=>l.known).Select(l=>l.id).Distinct().ToHashSet();
+		FindLocationVarsDFS(locations, x, xLocVars, knownLocIds, xLocIds);
+
+		// add known location definitsion
+		xLocVars.AddRange(locations.Where(l => knownLocIds.Contains(l.id) && l.known));
+		xLocVars = xLocVars.Distinct().ToList();
+		Console.WriteLine($"Unique equations for X: {xLocVars.Count}");
+		xLocIds = xLocVars.SelectMany(l => l.ALl()).Distinct().ToHashSet();
+		Console.WriteLine($"Unique locations for X: {xLocIds.Count}");
+
+
+		// remove locations that use a location only once
+		Console.WriteLine($"-- Removing single location equations --");
+		var singleVars = xLocVars.SelectMany(l => l.ALl()).GroupBy(l => l).Where(g => g.Count() == 1).Select(g => g.Key).Where(id => id != "X");
+		Console.WriteLine(string.Join(',', singleVars));
+		// now remove 
+		xLocVars.RemoveAll(l => l.ALl().Any(lo => singleVars.Contains(lo)));
+		xLocIds = xLocVars.SelectMany(l => l.ALl()).Distinct().ToHashSet();
+		Console.WriteLine($"Unique trimmed equations for X: {xLocVars.Count}");
+		Console.WriteLine($"Unique trimmed locations for X: {xLocIds.Count}");
+
+		Dictionary<string, int> mapping = xLocIds.Select((l, indx) => new
+		{
+			l,
+			indx
+		}).ToDictionary(t => t.l, t => t.indx);
+
 		// build equations
 		// List<float[]> equations = Schmolve(locations, xLocVars, x);
-		List<float[]> equations = GetEquations(locations, xLocVars, x);
-		Console.WriteLine($"Unique equations for X: {equations.Count}");
+		List<float[]> equations = GetEquations(mapping, xLocVars, x);
+		Console.WriteLine($"Unique built equations for X: {equations.Count}");
 
-		
-		double[,] matrix = new double[xLocVars.Count, xLocVars.Count+1];
+
+		double[,] matrix = new double[equations.Count, mapping.Count + 1];
 		for (int i = 0; i < equations.Count; i++)
 		{
-			for (int j = 0; j < xLocVars.Count; j++)
+			for (int j = 0; j < mapping.Count; j++)
 			{
 				matrix[i, j] = equations[i][j];
 				// Console.Write(matrix[i, j]);
 			}
 			// Console.WriteLine();
 		}
-		Console.WriteLine($"Matrix: {matrix.GetLength(0)},{matrix.GetLength(1)}");
+		Console.WriteLine($"Matrix: {matrix.GetLength(0)+1},{matrix.GetLength(1)-1}");
+
+		// the trick!
+		// create equations out of columns, that have 0 for all but X (1)
+		double[,] trickMatrix = Utils.RotateBy90(matrix);
 		
-		// PROBLEM: we have 748 locations/variables but only 642 equations
-		// 713 and 642 if we pre-process and try to remove duplicates
+		
 		
 		GaussianEliminationSolver solver = new GaussianEliminationSolver(matrix);
-		double[] result = solver.SolveSystem(false);
+		double[] result = solver.SolveSystem(true);
 		
+		// print result
 		foreach (double v in result) Console.Write($"{v} ");
 		Console.WriteLine();
 		
-		Console.WriteLine($"Result: {result[xLocVars.IndexOf("X")]}");
+		Console.WriteLine($"Result: {result[mapping["X"]]}");
+		
 		
 		return ($"{shovel.pos.x},{shovel.pos.y}", $"{x.pos.x},{x.pos.y}");
 	}
@@ -282,24 +304,83 @@ public class Day7
 		return locationVars.Distinct().ToList();
 	}
 	
-	List<float[]> GetEquations(List<Location> locations, List<string> locationVars, Location start)
+	// TODO DFS will be better here because it's hard to keep track
+	// DFS until we find known var
+	void FindLocationVarsDFS(List<Location> locations, Location loc, List<Location> locEquations, HashSet<string> knowns, HashSet<string> locIds)
 	{
-		Dictionary<string, int> mapping = locationVars.Select((l, indx) => new { l, indx }).
-			ToDictionary(t => t.l, t => t.indx);
+		if (loc.scanned) return;
 		
+		locIds.Add(loc.id);
+		loc.scanned = true;
+		
+		// ah, we know coords. Stop going deeper for this location
+		if (loc.known)
+		{
+			knowns.Add(loc.id);
+			if (loc.dependencies.Count(id => locIds.Contains(id)) == 0)
+				return;
+		}
+	
+		locEquations.Add(loc);
+
+		
+		List<string> ids = new List<string>(){loc.id};
+		ids.AddRange(loc.dependencies);
+		// locIds.AddRange(loc.dependencies);
+		//ids = ids.Where(id => !knowns.Contains(id)).ToList();
+
+		// find all location definitions where location or dependencies are part of
+		IEnumerable<Location> newLocs = locations.Where(l => ids.Contains(l.id) || ids.Contains(l.dependencies.TryGetValue(0)) || ids.Contains(l.dependencies.TryGetValue(1)));
+
+		foreach (Location newLoc in newLocs)
+		{
+			if (newLoc.scanned) continue;
+			//if (knowns.Contains(newLoc.id)) continue;
+			
+			// only go deeper if
+			// - at least one location in locEquations 
+			// -  
+			//if (!knowns.Contains(newLoc.id))
+			{
+				locIds.Add(newLoc.id);
+				FindLocationVarsDFS(locations, newLoc, locEquations, knowns, locIds);
+			}
+			
+			/*
+			if (newLoc.dependencies.Count >= 1)
+			{
+				Location dep1Loc = locations.Find(l => l.id == newLoc.dependencies[0]);
+				if (dep1Loc != null && !dep1Loc.scanned && !knowns.Contains(dep1Loc.id)) 			
+					FindLocationVarsDFS(locations, dep1Loc, locEquations, knowns);
+
+			}
+			if (newLoc.dependencies.Count >= 2)
+			{
+				Location dep1Loc = locations.Find(l => l.id == newLoc.dependencies[1]);
+				if (dep1Loc != null && !dep1Loc.scanned && !knowns.Contains(dep1Loc.id)) 
+					FindLocationVarsDFS(locations, dep1Loc, locEquations, knowns);
+			}
+			*/
+		}
+		
+		return;
+	}
+	
+	List<float[]> GetEquations(Dictionary<string, int> mapping, List<Location> locationVars, Location start)
+	{
 		List<float[]> equations = new();
 		
 		LinkedList<Location> queue = new LinkedList<Location>();
 		queue.AddLast(start);
 
-		foreach (Location loc in locations)
+		foreach (Location loc in locationVars)
 		{
 			if (!mapping.ContainsKey(loc.id) && !mapping.ContainsKey(loc.dependencies.TryGetValue(0, "")) && !mapping.ContainsKey(loc.dependencies.TryGetValue(1, "")))
 				continue;
 			if (loc.dependencies.Count == 0 && loc.pos.x == 0 && loc.pos.y == 0) continue; // TODO
 			
-			float[] eq1 = new float[locationVars.Count+1];
-			float[] eq2 = new float[locationVars.Count+1];
+			float[] eq1 = new float[mapping.Count+1];
+			float[] eq2 = new float[mapping.Count+1];
 			eq1[mapping[loc.id]] = 1;
 
 			if (loc.dependencies.Count == 0)
@@ -377,6 +458,11 @@ public class Day7
 			this.id = id;
 			dependencies.Add(betweenLoc1);
 			dependencies.Add(betweenLoc2);
+		}
+
+		public IEnumerable<string> ALl()
+		{
+			return dependencies.Union(new List<string>(){id});
 		}
 	}
 }
