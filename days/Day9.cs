@@ -1,12 +1,16 @@
+using System.Data.SqlTypes;
+
 namespace AoC2026;
 
 public class Day9
 { 
+	const bool DEBUG = false;
 	static Vector2Int up = new Vector2Int(-1, 0);
 	static Vector2Int down = new Vector2Int(1, 0);
 	static Vector2Int left = new Vector2Int(0, -1);
 	static Vector2Int right = new Vector2Int(0, 1);
 	static char[] allChars = {'-', 'F', 'J', '7', 'L', '|'};
+	static Vector2Int zero = new Vector2Int(0, 0);
 	
 	static int attempts = 0;
 	static int cacheHits = 0;
@@ -26,74 +30,77 @@ public class Day9
 	{
 		char[,] charGrid = Utils.ToCharArray(input);
 		List<Vector2Int>[,] grid = ToDirectionalGrid(charGrid);
+		_maxLength = charGrid.Cast<char>().Count(c => c != '#');
 		
+
 		// PART 1
+		
 		Fill(grid);
 		charGrid = ToCharGrid(grid); 
+		//Utils.PrintCharArray(charGrid);
 		long part1 = CalcPrintTime(charGrid);
 
-		Utils.PrintCharArray(charGrid);
-		
 		
 		// PART 2
-		// follow path, keep circuit length
-		// try making it longer and longer until stuck, then backtrack
-		List<Vector2Int> path = new List<Vector2Int>(grid.GetLength(0)*grid.GetLength(1));{};
-		_maxLength = charGrid.Cast<char>().Count(c => c != '#');
-
 		
 		// 1) find point clusters
 		FindPointClusters(grid);
-		Console.WriteLine($"Found {_pointClusters.Count} clusters, {_pointClusters.Sum(pc => pc.Count)} points");
+		if (DEBUG) Console.WriteLine($"Found {_pointClusters.Count} clusters, {_pointClusters.Sum(pc => pc.Count)} points");
 		
-		// 2) find all options
+		// 2) find all options for clusters
 		FindPointClustersOptions(grid);
-		Console.WriteLine($"Found {_allClusterOptions.Sum(co => co.Value.Count)} cluster options");
-		foreach (var clusterOption in _allClusterOptions)
-		{
-			if (clusterOption.Key.Count == 9)
-			{
-				List<Vector2Int> cluster = clusterOption.Key;
-				foreach (var dict in clusterOption.Value)
-				{
-					foreach (var kvp in dict)
-					{
-						grid[kvp.Key.x,  kvp.Key.y] = kvp.Value;
-					}
-					//Console.WriteLine("cluster option:");
-					//Utils.PrintCharArray(ToCharGrid(grid));
+		if (DEBUG) Console.WriteLine($"Found {_allClusterOptions.Sum(co => co.Value.Count)} cluster options, for {_allClusterOptions.Count} clusters");
+	
+		// 3) fill in single option clusters and remove them from lists
+		RemoveSingleOptionClusters(grid);
+		
+		// 4) optional, if using full DFS: find and cache non-dot paths
+		// Cache(grid);
+
+		// 5) loop all these options and validate closed circuit (with ConnectCircuitDFS)
+		bool connected = ConnectCircuit(grid, 0);
+		charGrid = ToCharGrid(grid);
+		if (DEBUG) Utils.PrintCharArray(charGrid);
+		long part2 = connected ? CalcPrintTime(charGrid) : -1;
+		
+		return (part1.ToString(), part2.ToString());
+	}
+
+	private void RemoveSingleOptionClusters(List<Vector2Int>[,] grid)
+	{
+		foreach (var clusterOption in _allClusterOptions.Where(co => co.Value.Count == 1)) {
+			foreach (var dict in clusterOption.Value) {
+				foreach (var kvp in dict) {
+					grid[kvp.Key.x,  kvp.Key.y] = kvp.Value;
 				}
 			}
 		}
-		
-		// loop all neighbours cleanly connecting to dots
+
+		if (DEBUG) Console.WriteLine("filled in further");
+		_pointClusters.RemoveAll(x => _allClusterOptions[x].Count == 1);
+		_allClusterOptions.Keys.Where(x => _allClusterOptions[x].Count == 1).ToList().ForEach(x => _allClusterOptions.Remove(x));
+		if (DEBUG) Console.WriteLine($"Found {_pointClusters.Count} clusters, {_pointClusters.Sum(pc => pc.Count)} points");
+		if (DEBUG) Console.WriteLine($"Found {_allClusterOptions.Sum(co => co.Value.Count)} cluster options, for {_allClusterOptions.Count} clusters");
+	}
+
+	// loop all neighbours cleanly connecting to dots
+	// to cache these paths
+	private void Cache(List<Vector2Int>[,] grid)
+	{
 		for (int i = 0; i < grid.GetLength(0); i++) {
 			for (int j = 0; j < grid.GetLength(1); j++) {
 				if (grid[i, j].Count != 4) continue;
 				var neighbours = Utils.GetNeighbours(grid, new Vector2Int(i,j))
-								.Where(nb => grid[nb.x, nb.y].Count != 4)
-								.Where(nb => IsValidNeighbour(new Vector2Int(i,j), nb, grid[i,j], grid[nb.x, nb.y]));
+					.Where(nb => grid[nb.x, nb.y].Count != 4)
+					.Where(nb => IsValidNeighbour(new Vector2Int(i,j), nb, grid[i,j], grid[nb.x, nb.y]));
 				foreach (var neighbour in neighbours)
 				{
-					ConnectSmallCiruits((List<Vector2Int>[,])grid.Clone(), neighbour, new List<Vector2Int>(){neighbour});
+					CacheCiruits((List<Vector2Int>[,])grid.Clone(), neighbour, new List<Vector2Int>(){neighbour});
 				}
 			}
 		}
-		Console.WriteLine($"Found {_patchCache.Count} small paths");
 
-		
-		// 3) loop all these options and validate closed circuit (with ConnectCircuitDFS)
-		bool connected = ConnectCircuit(grid, 0);
-		
-		
-		// ConnectCircuitDFS(grid, maxLength,new Vector2Int(0, 0), new Vector2Int(0, 0), path);
-		
-		charGrid = ToCharGrid(grid); 
-		long part2 = CalcPrintTime(charGrid);
-
-		Utils.PrintCharArray(charGrid);
-		
-		return (part1.ToString(), part2.ToString());
+		if (DEBUG) Console.WriteLine($"Found {_patchCache.Count} small paths");
 	}
 
 	// recursive / DFS, per cluster
@@ -101,9 +108,9 @@ public class Day9
 	{
 		if (depth >= _pointClusters.Count)
 		{
-			// all point values set, test if it's good
-			List<Vector2Int> path = new List<Vector2Int>(_maxLength);
-			return _maxLength == ConnectCircuitDFS(grid, _maxLength,new Vector2Int(0, 0), new Vector2Int(0, 0), path);
+			// all point values set, finally test if it's good
+			List<Vector2Int> path = new List<Vector2Int>(_maxLength/2);
+			return MakesLoop(grid, zero);
 		}
 		
 		var cluster = _pointClusters[depth];
@@ -114,18 +121,34 @@ public class Day9
 			foreach (var kvp in clusterOption) {
 				grid[kvp.Key.x, kvp.Key.y] = kvp.Value;
 			}
+
+			// check if any of new chars makes an internal loop
+			bool valid = true;
+			foreach (var kvp in clusterOption) {
+				if (MakesLoop(grid, kvp.Key)) valid = false;
+			}
+			if (DEBUG) Console.WriteLine($"Cluster {depth},({_allClusterOptions[cluster].IndexOf(clusterOption)+1}/{_allClusterOptions[cluster].Count}) Valid grid? {valid}");
+	
+			if (!valid) continue;
 			
+			// fill in next cluster
 			bool connected = ConnectCircuit(grid, depth + 1);
 			if (connected) return true;
 		}
 
+		// reset cluster values
+		foreach (var kvp in _allClusterOptions[cluster][0]) {
+			grid[kvp.Key.x, kvp.Key.y] = CharToDirs('.');
+		}
+
+		
 		return false;
 	}
 	
 	void FindPointClusters(List<Vector2Int>[,] grid)
 	{
 		LinkedList<Vector2Int> queue = new LinkedList<Vector2Int>();
-		List<Vector2Int> processed = new List<Vector2Int>();
+		HashSet<Vector2Int> processed = new HashSet<Vector2Int>();
 		
 		// enqueue all dots
 		// but always put neighbours in front queue
@@ -169,28 +192,6 @@ public class Day9
 	{
 		if (index >= pointCluster.Count)
 		{
-			// inner loop detection
-			// TODO need to check loops for all (or most points)?
-			for (int i = 0; i < pointCluster.Count; i += 2)
-			{
-				Vector2Int start = pointCluster[i];
-				Vector2Int point = start;
-				Vector2Int prevPoint = start;
-				int steps = 0;
-				bool loop = false;
-				while (steps++ < pointCluster.Count && point != new Vector2Int(0, 0) && !loop)
-				{
-					// follow 
-					Vector2Int newPoint = pointCluster.Find(p => grid[point.x, point.y].Select(dir => dir + point).Contains(p) && p != prevPoint);
-					if (newPoint == start) loop = true;
-					prevPoint = point;
-					point = newPoint;
-				}
-				if (loop) return;				
-				
-			}
-
-			
 			if (!_allClusterOptions.TryGetValue(pointCluster,  out List<Dictionary<Vector2Int, List<Vector2Int>>> clusterOptions))
 				clusterOptions = new List<Dictionary<Vector2Int, List<Vector2Int>>>();
 						
@@ -211,13 +212,38 @@ public class Day9
 			// set grid value
 			grid[pos.x , pos.y] = option;
 			// call recursive function
-			FindPointClusterOptions(grid, pointCluster, index+1);
+			if (!MakesLoop(grid, pos))
+				FindPointClusterOptions(grid, pointCluster, index+1);
 			// reset value
 			grid[pos.x, pos.y] = orig;
 		}
 	}
+	
+	bool MakesLoop(List<Vector2Int>[,] grid,  Vector2Int start)
+	{			
+		// inner loop detection
+		// for (int i = 0; i < pointCluster.Count; i ++)
+		{
+			Vector2Int point = start;
+			Vector2Int prevPoint = start;
+			while (true)
+			{
+				// keep following
+				Vector2Int newPoint = grid[point.x, point.y].Select(dir => dir + point).Where(p =>p != prevPoint).FirstOrDefault(new Vector2Int(500,500));
+				if (newPoint == start) return true;				    // fecking loop!
+				if (newPoint.x < 0 || newPoint.y < 0) return false;
+				if (newPoint.x >= grid.GetLength(0) || newPoint.y >= grid.GetLength(1)) return false;
+				if (grid[newPoint.x, newPoint.y].Count == 4) break; // ran into dot, acceptable
+				if (newPoint == zero) return false;				    // ran into start, acceptable
+				prevPoint = point;
+				point = newPoint;
+			}
+		}
 
-	int ConnectSmallCiruits(List<Vector2Int>[,] grid, Vector2Int pos, IEnumerable<Vector2Int> path)
+		return false;
+	}
+
+	int CacheCiruits(List<Vector2Int>[,] grid, Vector2Int pos, IEnumerable<Vector2Int> path)
 	{
 		int max = path.Count();
 		if (pos == new Vector2Int(0, 0)) return max;
@@ -236,7 +262,7 @@ public class Day9
 			    (nextPos - pos == left && grid[nextPos.x, nextPos.y].Contains(right) && grid[pos.x, pos.y].Contains(left)) ||
 			    (nextPos - pos == right && grid[nextPos.x, nextPos.y].Contains(left) && grid[pos.x, pos.y].Contains(right)))
 			{
-				int newLength = ConnectSmallCiruits(grid, nextPos, path.Append(nextPos));
+				int newLength = CacheCiruits(grid, nextPos, path.Append(nextPos));
 				if (newLength > max) max = newLength;
 			}
 		}
@@ -248,18 +274,14 @@ public class Day9
 	int ConnectCircuitDFS(List<Vector2Int>[,] grid, int limit, Vector2Int pos, Vector2Int prevPos, IEnumerable<Vector2Int> path)
 	{
 		int max = path.Count();
-		if (max == limit && pos == new Vector2Int(0, 0))
+		if (max == limit && pos == zero)
 		{
-			Console.WriteLine("LOOPED " + string.Join(' ', path));
-			Utils.PrintCharArray(ToCharGrid(grid));
+			if (DEBUG) Console.WriteLine("LOOPED " + string.Join(' ', path));
+			// Utils.PrintCharArray(ToCharGrid(grid));
 			return max;
 		} 
-		if (max == limit && pos != new Vector2Int(0,0)) return 0;
-		if (pos.Magnitude() > 2 && path.Contains(new Vector2Int(1, 0)) && path.Contains(new Vector2Int(0, 1))) return 0;
+		if (max > limit && pos != zero) return 0;
 		if (limit - max < pos.x + pos.y) return 0; // we're never going to reach the start again in time
-		if (pos == new Vector2Int(0,0) && path.Count() > 1 && path.Count() < limit) return 0;		
-		
-		if (path.Count() == 0 && ++attempts % 1 == 0) Console.WriteLine($"Attempt {attempts}");
 		
 		if (_patchCache.TryGetValue(pos, out var nextPath))
 		{
@@ -271,7 +293,6 @@ public class Day9
 				max = path.Count();
 				if (cacheHits++ % 1000 == 0) Console.WriteLine($"cache hits: {cacheHits}");
 			}
-			// else Console.WriteLine("test"); // inner loop, stop early
 		}
 		
 		var nb = Utils.GetNeighbours(grid, pos, false).Where(x => !path.Contains(x));
@@ -304,7 +325,41 @@ public class Day9
 		else if (prevPath.Count < path.Count)
 			_patchCache[path[0]] = path;
 	}
-	
+
+	bool ValidateGrid(List<Vector2Int>[,] grid)
+	{
+		for (int i = 0; i < grid.GetLength(0); i+=5) // we skip some, no need to test all
+		{
+			for (int j = 0; j < grid.GetLength(1); j+=5)
+			{
+				Vector2Int start = new Vector2Int(i, j);
+				if (grid[start.x, start.y].Count == 0 || grid[start.x, start.y].Count == 4) continue;
+				
+				Vector2Int point = start;
+				Vector2Int prevPoint = start;
+				int steps = 0;
+				bool invalid = false;
+				while (steps++ < _maxLength && !invalid)
+				{
+					// keep following
+					Vector2Int newPoint = grid[point.x, point.y].Select(dir => dir + point)
+						.Where(p => p != prevPoint).FirstOrDefault(new Vector2Int(500, 500));
+					if (newPoint == start && (start != zero || steps < _maxLength)) invalid = true; // fecking loop!
+					if (newPoint.x < 0 || newPoint.y < 0) invalid = true;
+					if (newPoint.x >= grid.GetLength(0) || newPoint.y >= grid.GetLength(1)) invalid = true;
+					if (invalid) break;
+					if (grid[newPoint.x, newPoint.y].Count == 4) break; // ran into dot, acceptable
+					if (newPoint == zero) break;						// ran into start, acceptable
+					prevPoint = point;
+					point = newPoint;
+				}
+
+				if (invalid) return false;
+			}
+		}
+		return true;
+	}
+
 	List<List<Vector2Int>> GetValidOptions(List<Vector2Int>[,] grid, Vector2Int pos)
 	{
 		List<List<Vector2Int>> validDirs = new List<List<Vector2Int>>();
