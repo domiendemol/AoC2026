@@ -75,7 +75,7 @@ public class Day7
 		HashSet<string> knownLocIds = new HashSet<string>(); // locations.Where(l=>l.known).Select(l=>l.id).Distinct().ToHashSet();
 		FindLocationVarsDFS(locations, x, xLocVars, knownLocIds, xLocIds);
 
-		// add known location definitsion
+		// add known location definitions
 		xLocVars.AddRange(locations.Where(l => knownLocIds.Contains(l.id) && l.known));
 		xLocVars = xLocVars.Distinct().ToList();
 		Console.WriteLine($"Unique equations for X: {xLocVars.Count}");
