@@ -117,6 +117,7 @@ public class Day7
 		}
 		Console.WriteLine($"Matrix: {matrix.GetLength(0)+1},{matrix.GetLength(1)-1}");
 
+		/*
 		// the trick!
 		// create equations out of columns, that have 0 for all but X (1)
 		double[,] trickMatrix = Utils.RotateBy90(matrix);
@@ -131,6 +132,7 @@ public class Day7
 		Console.WriteLine();
 		
 		Console.WriteLine($"Result: {result[mapping["X"]]}");
+		*/
 		
 		
 		return ($"{shovel.pos.x},{shovel.pos.y}", $"{x.pos.x},{x.pos.y}");
