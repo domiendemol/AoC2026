@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace AoC2026;
 
 public class Day10
@@ -5,6 +7,9 @@ public class Day10
 	private Dictionary<int, List<Vector2Int>> _robotStarts = new Dictionary<int, List<Vector2Int>>();
 	private Dictionary<int, List<Vector2Int>> _shelters = new Dictionary<int, List<Vector2Int>>();
 	private List<List<Path>> _regions = new List<List<Path>>();
+	
+	// hash, steps to get there
+	private Dictionary<int, int> _pathCache = new Dictionary<int, int>();
 	
 	class Path
 	{
@@ -22,6 +27,11 @@ public class Day10
 		public Path GetNeighbour(Vector2Int dir)
 		{
 			return neighbours.FirstOrDefault(n => n.pos.Equals(pos + dir), this);
+		}
+
+		public char ToChar()
+		{
+			
 		}
 	}
 	
@@ -44,31 +54,43 @@ public class Day10
 		{
 			List<Vector2Int> shortestPath = FindShortestCommonPath(_regions[i], i);
 			// TODO print every step
-			total += shortestPath.Count;
+			total *= shortestPath.Count;
 		}
 		
 		return total;
 	}
 
+	// TODO return minimum
+	// TODO how far do we need to go?
+	// for all robots at the same time:
+	// try all 4 directions (prune as much as we can)
 	List<Vector2Int> FindShortestCommonPath(List<Path> region, int regionIndex)
 	{
-		// for all robots at the same time:
-		// try all 4 directions (prune as much as we can)
-
 		List<Path> robots = _robotStarts[regionIndex].Select(robot => GetRobot(regionIndex, robot)).ToList();
-		PriorityQueue<(List<Path>, List<Vector2Int>), int> queue = new PriorityQueue<(List<Path>, List<Vector2Int>), int>();
+		
+		PriorityQueue<(List<Path> paths, List<Vector2Int> steps), int> queue = new PriorityQueue<(List<Path>, List<Vector2Int>), int>();
 		queue.Enqueue((robots, new List<Vector2Int>()), 0);
 		
 		while (queue.Count > 0)
 		{
 			var tuple = queue.Dequeue();
-			var paths = tuple.Item1;
+			var paths = tuple.paths;
 
 			int dist = paths.Sum(p => p.dist);
 			if (dist == 0)
 			{
-				Console.WriteLine(string.Join(", ", tuple.Item2));
-				return tuple.Item2;
+				Console.WriteLine($"SOLUTION: ({tuple.steps.Count}) " + string.Join(", ", tuple.steps));
+				// continue;
+				return tuple.steps;
+			}
+			
+			// TODO REMOVE
+			if (tuple.steps.Count > 30) continue;
+
+			if (!_pathCache.TryAdd(HashPaths(tuple.paths), tuple.steps.Count))
+			{
+				if (_pathCache[HashPaths(tuple.paths)] <= tuple.steps.Count) continue;
+				_pathCache[HashPaths(tuple.paths)] = tuple.steps.Count;
 			}
 			
 			// try all 4 directions
@@ -77,8 +99,11 @@ public class Day10
 			{
 				List<Path> newPaths = paths.Select(p => p.GetNeighbour(Vector2Int.dirs[i])).ToList();
 				if (newPaths.SequenceEqual(paths)) continue;
-				
-				queue.Enqueue((newPaths, tuple.Item2.Append(Vector2Int.dirs[i]).ToList()), newPaths.Sum(p=>p.dist));
+
+				int steps = newPaths.Sum(p => p.dist);
+				if (_pathCache.TryGetValue(HashPaths(newPaths), out int prevSteps) && prevSteps <= steps) continue;
+
+				queue.Enqueue((newPaths, tuple.Item2.Append(Vector2Int.dirs[i]).ToList()), steps);
 			}
 		}
 
@@ -86,6 +111,33 @@ public class Day10
 	}
 	
 	Path GetRobot(int region, Vector2Int robotPos) =>  _regions[region].Find(p => p.pos == robotPos)!;
+
+	void PrintRobotPaths(int regionIndex, List<Vector2Int> steps)
+	{
+		var robots = _robotStarts[regionIndex].Select(robot => GetRobot(regionIndex, robot)).ToList();
+		
+		foreach (var step in steps)
+		{
+			robots = robots.Select(r => r.GetNeighbour(step)).ToList();
+			PrintRegion(regionIndex, robots);
+		}
+	}
+	
+	void PrintRegion(int regionIndex, List<Path> robotPositions)
+	{
+		int xMax = _regions[regionIndex].Max(r => r.pos.x);
+		int yMin = _regions[regionIndex].Min(r => r.pos.y);
+		int yMax = _regions[regionIndex].Max(r => r.pos.y);
+
+		for (int i = 0; i <= xMax; i++)
+		{
+			for (int j = yMin; j <= yMax; j++)
+			{
+				Console.Write(_regions[regionIndex].Find(p => p.pos == new Vector2Int(i, j)).ToChar());
+			}
+			Console.WriteLine();
+		}
+	}
 	
 	long Part1()
 	{
@@ -107,7 +159,7 @@ public class Day10
 
 		while (openPaths.Any())
 		{
-			Path path = openPaths.First(); // TODO SORTED/HEURISTIC?
+			Path path = openPaths.First(); 
 			openPaths.RemoveAt(0);
 			visitedPaths.Add(path);
 			
@@ -162,5 +214,15 @@ public class Day10
 				reg.Where(p => (p.pos-path.pos).Magnitude() == 1).ToList().ForEach(p=> path.neighbours.Add(p));
 			}
 		}
+	}
+
+	int HashPaths(List<Path> paths)
+	{
+		int hash = 0;
+		for (int i = 0; i < paths.Count; i++)
+		{
+			hash += (int) Math.Pow(10000, i) * ((100 * paths[i].pos.x) + paths[i].pos.y);
+		}
+		return hash;
 	}
 }
