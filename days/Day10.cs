@@ -74,7 +74,7 @@ public class Day10
 			var tuple = queue.Dequeue();
 			var paths = tuple.paths;
 
-			int dist = paths.Sum(p => p.dist);
+			int dist = paths.Max(p => p.dist);
 			if (dist == 0)
 			{
 				Console.WriteLine($"SOLUTION: ({tuple.steps.Count}) " + string.Join(", ", tuple.steps));
@@ -84,15 +84,14 @@ public class Day10
 					result = tuple.steps;
 				}
 				continue;
-				PrintRobotPaths(regionIndex, tuple.steps);
+				//PrintRobotPaths(regionIndex, tuple.steps);
 			}
 			
-			// TODO REMOVE or figure out what the maximum should be
-			if (tuple.steps.Count > minResult) continue;
+			if (tuple.steps.Count + dist >= minResult) continue;
 
 			if (!_pathCache.TryAdd(HashPaths(tuple.paths), tuple.steps.Count))
 			{
-				if (_pathCache[HashPaths(tuple.paths)] <= tuple.steps.Count) continue;
+				//if (_pathCache[HashPaths(tuple.paths)] < tuple.steps.Count) continue;
 				_pathCache[HashPaths(tuple.paths)] = tuple.steps.Count;
 			}
 			
@@ -104,9 +103,15 @@ public class Day10
 				if (newPaths.SequenceEqual(paths)) continue;
 
 				// TODO something not right yet here
-				if (_pathCache.TryGetValue(HashPaths(newPaths), out int prevSteps) && prevSteps <= tuple.steps.Count+1) continue;
+				// for example 2 I get 18 with this cache, and 17 with
+				// but result should be 16
+				//if (_pathCache.TryGetValue(HashPaths(newPaths), out int prevSteps) && prevSteps <= tuple.steps.Count) continue;
 
-				int order = newPaths.Max(p => p.dist);
+				// TODO which heuristic function to use?
+				// - max dist to shelter?
+				// - combined dist to shelter?
+				// - adding the length of path so far?
+				int order = tuple.steps.Count + newPaths.Max(p => p.dist);
 				queue.Enqueue((newPaths, tuple.steps.Append(Vector2Int.dirs[i]).ToList()), order);
 			}
 		}
