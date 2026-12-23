@@ -4,25 +4,19 @@ namespace AoC2026;
 
 public class Day10
 {
+	const bool DEBUG = false;
 	private Dictionary<int, List<Vector2Int>> _robotStarts = new Dictionary<int, List<Vector2Int>>();
 	private Dictionary<int, List<Vector2Int>> _shelters = new Dictionary<int, List<Vector2Int>>();
 	private List<List<Path>> _regions = new List<List<Path>>();
 	
 	// hash, steps to get there
-	private Dictionary<int, int> _pathCache = new Dictionary<int, int>();
+	private Dictionary<long, int> _pathCache = new Dictionary<long, int>();
 	
 	class Path
 	{
-		public Vector2Int pos;
-		public bool isShelter;
+		public Vector2Int pos = default;
 		public int dist = 100000;
 		public List<Path> neighbours = new List<Path>();
-
-		public Path()
-		{
-			pos = default;
-			isShelter = false;
-		}
 
 		public Path GetNeighbour(Vector2Int dir)
 		{
@@ -55,8 +49,6 @@ public class Day10
 		return total;
 	}
 
-	// TODO return minimum
-	// TODO how far do we need to go?
 	// for all robots at the same time:
 	// try all 4 directions (prune as much as we can)
 	List<Vector2Int> FindShortestCommonPath(List<Path> region, int regionIndex)
@@ -77,7 +69,7 @@ public class Day10
 			int dist = paths.Max(p => p.dist);
 			if (dist == 0)
 			{
-				Console.WriteLine($"SOLUTION: ({tuple.steps.Count}) " + string.Join(", ", tuple.steps));
+				if (DEBUG) Console.WriteLine($"SOLUTION: ({tuple.steps.Count}) " + string.Join(", ", tuple.steps));
 				if (tuple.steps.Count < minResult)
 				{
 					minResult = tuple.steps.Count;
@@ -89,10 +81,13 @@ public class Day10
 			
 			if (tuple.steps.Count + dist >= minResult) continue;
 
-			if (!_pathCache.TryAdd(HashPaths(tuple.paths), tuple.steps.Count))
+			// cache steps taken to get here
+			// skip if we already got here with less steps
+			long hash = HashPaths(tuple.paths);
+			if (!_pathCache.TryAdd(hash, tuple.steps.Count))
 			{
-				//if (_pathCache[HashPaths(tuple.paths)] < tuple.steps.Count) continue;
-				_pathCache[HashPaths(tuple.paths)] = tuple.steps.Count;
+				if (_pathCache[hash] <= tuple.steps.Count) continue;
+				_pathCache[hash] = tuple.steps.Count;
 			}
 			
 			// try all 4 directions
@@ -100,18 +95,11 @@ public class Day10
 			for (int i = 0; i < Vector2Int.dirs.Length; i++)
 			{
 				List<Path> newPaths = paths.Select(p => p.GetNeighbour(Vector2Int.dirs[i])).ToList();
-				if (newPaths.SequenceEqual(paths)) continue;
+				if (newPaths.SequenceEqual(paths)) continue; // nothing changed
 
-				// TODO something not right yet here
-				// for example 2 I get 18 with this cache, and 17 with
-				// but result should be 16
-				//if (_pathCache.TryGetValue(HashPaths(newPaths), out int prevSteps) && prevSteps <= tuple.steps.Count) continue;
+				if (_pathCache.TryGetValue(HashPaths(newPaths), out int prevSteps) && prevSteps <= tuple.steps.Count) continue;
 
-				// TODO which heuristic function to use?
-				// - max dist to shelter?
-				// - combined dist to shelter?
-				// - adding the length of path so far?
-				int order = tuple.steps.Count + newPaths.Max(p => p.dist);
+				int order = tuple.steps.Count + newPaths.Max(p => p.dist); // A* heuristic
 				queue.Enqueue((newPaths, tuple.steps.Append(Vector2Int.dirs[i]).ToList()), order);
 			}
 		}
@@ -211,17 +199,17 @@ public class Day10
 							robotStarts.Add(new Vector2Int(i - regionStart, j));
 						else
 							_robotStarts.Add(_regions.Count - 1, new List<Vector2Int>() { new Vector2Int(i - regionStart, j) });
-						region.Add(new Path(){isShelter = false, pos = new Vector2Int(i-regionStart, j)});
+						region.Add(new Path(){pos = new Vector2Int(i-regionStart, j)});
 						break;
 					case 'S':
-						region.Add(new Path(){isShelter = true, pos = new Vector2Int(i-regionStart, j)});
+						region.Add(new Path(){pos = new Vector2Int(i-regionStart, j)});
 						if (_shelters.TryGetValue(_regions.Count - 1, out var shelters))
 							shelters.Add(new Vector2Int(i - regionStart, j));
 						else
 							_shelters.Add(_regions.Count - 1, new List<Vector2Int>() { new Vector2Int(i - regionStart, j) });
 						break;
 					case '.':
-						region.Add(new Path(){isShelter = false, pos = new Vector2Int(i-regionStart, j)});
+						region.Add(new Path(){pos = new Vector2Int(i-regionStart, j)});
 						break;
 				}
 			}
@@ -235,12 +223,12 @@ public class Day10
 		}
 	}
 
-	int HashPaths(List<Path> paths)
+	long HashPaths(List<Path> paths)
 	{
-		int hash = 0;
+		long hash = 0;
 		for (int i = 0; i < paths.Count; i++)
 		{
-			hash += (int) Math.Pow(10000, i) * ((100 * paths[i].pos.x) + paths[i].pos.y);
+			hash += (long) Math.Pow(10000, i) * ((100 * paths[i].pos.x) + paths[i].pos.y);
 		}
 		return hash;
 	}
