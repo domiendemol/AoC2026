@@ -82,17 +82,18 @@ public class Day11
                 var condition = split[1];
                 if (instr.Contains('+'))
                 {
+                    var add = long.Parse(instr.Replace("acc + ", ""));
                     // checked with pos comp, neg add
                     if (condition.Contains('<')) {
                         var comp = long.Parse(condition.Replace("acc < ", ""));
-                        instruction.reverse = (long acc) => ((acc < comp + long.Parse(instr.Replace("acc + ",""))) ? reverse(acc) : acc);
-                        instruction.reverseDoubleCondition = (long acc) => (comp > 0 && acc < comp + long.Parse(instr.Replace("acc + ","")) && acc >= comp);                        
+                        instruction.reverse = (long acc) => ((acc < comp + add) ? reverse(acc) : acc);
+                        instruction.reverseDoubleCondition = (long acc) => (comp > 0 && acc < comp + add && acc >= comp);            
+                        if (add < 0) instruction.impossibleCondition = (long acc) => (acc < comp && acc - add >= comp);
                     }
                     // checked with pos comp:  acc = acc + 1 if acc > 2380
                     // checked with neg comp:  acc = acc + -8 if acc > 1554
                     else {
                         var comp = long.Parse(condition.Replace("acc > ", ""));
-                        var add = long.Parse(instr.Replace("acc + ", ""));
                         instruction.reverse = (long acc) => ((acc - add > comp) ? reverse(acc) : acc);
                         instruction.reverseDoubleCondition = (long acc) => (acc - add > comp && acc <= comp);
                         if (add > 0) instruction.impossibleCondition = (long acc) => (acc > comp && acc - add <= comp);
@@ -100,19 +101,21 @@ public class Day11
                 }
                 else
                 {
+                    long subtr = long.Parse(instr.Replace("- acc", ""));
                     // checked with pos comp
                     if (condition.Contains('<')) {
                         var comp = long.Parse(condition.Replace("acc < ", ""));
-                        instruction.reverse = (long acc) => ((acc < comp + long.Parse(instr.Replace("- acc",""))) ? reverse(acc) : acc);
-                        instruction.reverseDoubleCondition = (long acc) => (acc >= comp);                        
+                        instruction.reverse = (long acc) => ((subtr - acc < comp) ? reverse(acc) : acc);
+                        instruction.reverseDoubleCondition = (long acc) => (acc >= comp);       
+                        instruction.impossibleCondition = (long acc) => (subtr - acc >= comp && acc < comp);
                     }
                     // checked with pos comp:  acc = 4773 - acc if acc > 2385 
                     else {
                         var comp = long.Parse(condition.Replace("acc > ", ""));
-                        instruction.reverse = (long acc) => ((long.Parse(instr.Replace("- acc","")) - acc > comp) ? reverse(acc) : acc);
-                        instruction.reverseDoubleCondition = (long acc) => (acc <= comp);                        
+                        instruction.reverse = (long acc) => ((subtr - acc > comp) ? reverse(acc) : acc);
+                        instruction.reverseDoubleCondition = (long acc) => (acc <= comp);
+                        instruction.impossibleCondition = (long acc) => (subtr - acc <= comp && acc > comp);
                     }
-                    //instruction.reverse = (long acc) => ((acc > long.Parse(condition.Replace("acc > ",""))) ? reverse(acc) : acc);
                 }
             }
             else 
