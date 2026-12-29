@@ -4,14 +4,17 @@ public class Day11
 {
     class Instruction
     {
+        public string fullInstrStr;
         public Func<long, long> func;
         public Func<long, long> reverse;
         public Func<long, bool> reverseDoubleCondition;
+        public Func<long, bool> impossibleCondition;
         public long Eval(long acc) => func(acc);
 
         public long[] EvalReverse(long acc)
         {
-            Console.WriteLine("Reverting " + acc);
+            Console.WriteLine($" {fullInstrStr}, reverting {acc}, double? {(reverseDoubleCondition != null ? reverseDoubleCondition(acc) : false)}, impossible? {(impossibleCondition != null ? impossibleCondition(acc) : false)}");
+            if (impossibleCondition != null ? impossibleCondition(acc) : false) return [];
             return (reverseDoubleCondition != null && reverseDoubleCondition(acc)) ? new[] { acc, reverse(acc) } : new[] {reverse(acc)};
         }
     }
@@ -28,21 +31,16 @@ public class Day11
         
         // PART 2
         long[] location = [2026];
-        int part2 = 0;
         _instructions.Reverse();
         foreach (var instruction in _instructions)
         {
-            location = location.SelectMany(l => instruction.EvalReverse(l)).ToArray();
+            location = location.SelectMany(l => instruction.EvalReverse(l)).Distinct().Order().ToArray();
             Console.WriteLine($"{string.Join(", ", location)}");
+            // Console.WriteLine($"{location.Length}");
         }
-        
-        /*
-        while (location++ < 1000000)
-        {
-            long itemNr = _instructions.Aggregate(location, (acc,i ) => i.Eval(acc));
-            if (itemNr == 2026) part2++;
-        }
-        */
+
+        int part2 = location.Length;
+
         
         return (part1.ToString(), part2.ToString());
     }
@@ -54,6 +52,8 @@ public class Day11
             var split = line.Split(" if ");
             var instr = split[0].Substring(6);
             Instruction instruction = new Instruction();
+            instruction.fullInstrStr = line;
+            
             Func<long, long> func;
             if (instr.Contains('+'))
                 func = (long acc) => acc + long.Parse(instr.Replace("acc + ",""));
@@ -70,7 +70,7 @@ public class Day11
             else 
                 instruction.func = func;
             
-            // TODO REVERSe FUNCTION
+            // REVERSE FUNCTION
             // With ability to output dual results if there's a condition and input value falls in codition range
             Func<long, long> reverse;
             if (instr.Contains('+'))
@@ -82,29 +82,35 @@ public class Day11
                 var condition = split[1];
                 if (instr.Contains('+'))
                 {
+                    // checked with pos comp, neg add
                     if (condition.Contains('<')) {
                         var comp = long.Parse(condition.Replace("acc < ", ""));
                         instruction.reverse = (long acc) => ((acc < comp + long.Parse(instr.Replace("acc + ",""))) ? reverse(acc) : acc);
                         instruction.reverseDoubleCondition = (long acc) => (comp > 0 && acc < comp + long.Parse(instr.Replace("acc + ","")) && acc >= comp);                        
                     }
+                    // checked with pos comp:  acc = acc + 1 if acc > 2380
+                    // checked with neg comp:  acc = acc + -8 if acc > 1554
                     else {
                         var comp = long.Parse(condition.Replace("acc > ", ""));
-                        instruction.reverse = (long acc) => ((acc < comp + long.Parse(instr.Replace("acc + ",""))) ? reverse(acc) : acc);
-                        instruction.reverseDoubleCondition = (long acc) => (comp < 0 && acc < comp + long.Parse(instr.Replace("acc + ","")) && acc >= comp);                        
+                        var add = long.Parse(instr.Replace("acc + ", ""));
+                        instruction.reverse = (long acc) => ((acc - add > comp) ? reverse(acc) : acc);
+                        instruction.reverseDoubleCondition = (long acc) => (acc - add > comp && acc <= comp);
+                        if (add > 0) instruction.impossibleCondition = (long acc) => (acc > comp && acc - add <= comp);
                     }
                 }
                 else
                 {
-                    // TODO
+                    // checked with pos comp
                     if (condition.Contains('<')) {
                         var comp = long.Parse(condition.Replace("acc < ", ""));
                         instruction.reverse = (long acc) => ((acc < comp + long.Parse(instr.Replace("- acc",""))) ? reverse(acc) : acc);
-                        instruction.reverseDoubleCondition = (long acc) => (comp > 0 && acc < comp + long.Parse(instr.Replace("- acc","")) && acc >= comp);                        
+                        instruction.reverseDoubleCondition = (long acc) => (acc >= comp);                        
                     }
+                    // checked with pos comp:  acc = 4773 - acc if acc > 2385 
                     else {
                         var comp = long.Parse(condition.Replace("acc > ", ""));
-                        instruction.reverse = (long acc) => ((acc < comp + long.Parse(instr.Replace("- acc",""))) ? reverse(acc) : acc);
-                        instruction.reverseDoubleCondition = (long acc) => (comp < 0 && acc < comp + long.Parse(instr.Replace("- acc","")) && acc >= comp);                        
+                        instruction.reverse = (long acc) => ((long.Parse(instr.Replace("- acc","")) - acc > comp) ? reverse(acc) : acc);
+                        instruction.reverseDoubleCondition = (long acc) => (acc <= comp);                        
                     }
                     //instruction.reverse = (long acc) => ((acc > long.Parse(condition.Replace("acc > ",""))) ? reverse(acc) : acc);
                 }
@@ -113,7 +119,6 @@ public class Day11
                 instruction.reverse = reverse;
             
             _instructions.Add(instruction);
-            // _reverseInstructions.Add(instruction);
         }
     }
 }
